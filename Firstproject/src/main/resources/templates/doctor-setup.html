@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Doctor Setup - DocBook</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f4f8; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        .card { background: white; border-radius: 16px; padding: 40px; width: 100%; max-width: 440px; box-shadow: 0 4px 24px rgba(0,0,0,0.1); }
+        .card h2 { text-align: center; color: #1e293b; margin-bottom: 8px; }
+        .card p { text-align: center; color: #64748b; margin-bottom: 28px; }
+        .form-group { margin-bottom: 18px; }
+        label { display: block; font-size: 14px; font-weight: 500; color: #374151; margin-bottom: 6px; }
+        select { width: 100%; padding: 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; outline: none; background: white; }
+        select:focus { border-color: #2563eb; }
+        .btn { width: 100%; padding: 14px; background: #2563eb; color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 8px; }
+        .btn:hover { background: #1d4ed8; }
+        .error { background: #fee2e2; color: #991b1b; padding: 12px; border-radius: 8px; margin-bottom: 16px; text-align: center; display: none; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h2>🏥 Welcome, Doctor</h2>
+    <p>Before patients can book you, tell us your specialization.</p>
+
+    <div class="error" id="errorMsg"></div>
+
+    <div class="form-group">
+        <label>Your Specialization</label>
+        <select id="specialization">
+            <option value="General Physician">General Physician</option>
+            <option value="ENT">ENT</option>
+            <option value="Cardiologist">Cardiologist</option>
+            <option value="Dermatologist">Dermatologist</option>
+            <option value="Orthopedic">Orthopedic</option>
+            <option value="Neurologist">Neurologist</option>
+            <option value="Gastroenterologist">Gastroenterologist</option>
+        </select>
+    </div>
+
+    <button class="btn" onclick="setupProfile()">Continue to Dashboard</button>
+</div>
+
+<script>
+    const userId = localStorage.getItem('userId');
+    const userRole = localStorage.getItem('userRole');
+    if (!userId || userRole !== 'DOCTOR') window.location.href = '/login';
+
+    async function setupProfile() {
+        const specialization = document.getElementById('specialization').value;
+        const errorEl = document.getElementById('errorMsg');
+        errorEl.style.display = 'none';
+
+        try {
+            const response = await fetch(`/api/doctors/setup?userId=${userId}&specialization=${encodeURIComponent(specialization)}`, {
+                method: 'POST'
+            });
+            const data = await response.json();
+
+            if (response.ok) {
+                window.location.href = '/dashboard';
+            } else {
+                errorEl.innerText = data.error || 'Something went wrong.';
+                errorEl.style.display = 'block';
+            }
+        } catch (e) {
+            errorEl.innerText = 'Could not reach the server.';
+            errorEl.style.display = 'block';
+        }
+    }
+</script>
+</body>
+</html>

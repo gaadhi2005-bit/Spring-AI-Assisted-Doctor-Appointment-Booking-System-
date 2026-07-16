@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Doctors - DocBook</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f4f8; }
+        .navbar { background: #2563eb; padding: 16px 40px; display: flex; justify-content: space-between; align-items: center; }
+        .navbar h1 { color: white; font-size: 22px; }
+        .navbar a { color: white; text-decoration: none; font-size: 14px; }
+        .container { max-width: 800px; margin: 40px auto; padding: 0 20px; }
+        h2 { color: #1e293b; margin-bottom: 8px; }
+        .subtitle { color: #64748b; margin-bottom: 28px; }
+        .doctor-card { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); margin-bottom: 16px; }
+        .doctor-info { display: flex; align-items: center; gap: 16px; }
+        .avatar { width: 52px; height: 52px; border-radius: 50%; background: #dbeafe; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; color: #1d4ed8; flex-shrink: 0; }
+        .doctor-name { font-size: 17px; font-weight: 600; color: #1e293b; }
+        .doctor-spec { font-size: 14px; color: #64748b; margin-top: 2px; }
+        .slots { margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; }
+        .slot-btn { padding: 6px 14px; background: #f0fdf4; color: #166534; border: 1px solid #86efac; border-radius: 6px; font-size: 13px; cursor: pointer; }
+        .slot-btn:hover { background: #dcfce7; }
+        .slot-btn:disabled { background: #f1f5f9; color: #94a3b8; border-color: #e2e8f0; cursor: not-allowed; }
+        .no-slots { font-size: 13px; color: #ef4444; margin-top: 6px; }
+        .empty { text-align: center; padding: 60px; color: #64748b; }
+        .empty h3 { font-size: 20px; margin-bottom: 8px; }
+        .badge-spec { background: #dbeafe; color: #1d4ed8; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+        .error-box { background: #fee2e2; color: #991b1b; padding: 12px; border-radius: 8px; margin-bottom: 16px; text-align: center; display: none; }
+        .loading { text-align: center; color: #64748b; padding: 40px; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <h1>🏥 DocBook</h1>
+    <a href="#" onclick="logout()">Logout</a>
+</nav>
+
+<div class="container">
+    <h2>Available Doctors</h2>
+    <p class="subtitle" id="subtitle">Showing doctors for your condition...</p>
+    <div class="error-box" id="bookError"></div>
+    <div class="loading" id="loading">Loading doctors...</div>
+    <div id="doctorList"></div>
+</div>
+
+<script>
+    const userId = localStorage.getItem('userId');
+    const triageId = localStorage.getItem('triageId');
+    const specialist = localStorage.getItem('specialist');
+
+    if (!userId) window.location.href = '/login';
+
+    document.getElementById('subtitle').innerText = `Showing ${specialist || 'all'} doctors with available slots`;
+
+    async function loadDoctors() {
+        const listEl = document.getElementById('doctorList');
+        const loadingEl = document.getElementById('loading');
+
+        try {
+            let url = '/api/doctors';
+            if (specialist) url = `/api/doctors/specialization/${encodeURIComponent(specialist)}`;
+
+            const response = await fetch(url);
+            const doctors = await response.json();
+
+            loadingEl.style.display = 'none';
+
+            if (!doctors || doctors.length === 0) {
+                listEl.innerHTML = `
+                    <div class="empty">
+                        <h3>No doctors found</h3>
+                        <p>No doctors are registered yet. Please try again later.</p>
+                    </div>`;
+                return;
+            }
+
+            let html = '';
+            for (const doctor of doctors) {
+                const slotsRes = await fetch(`/api/doctors/${doctor.id}/slots`);
+                const slots = await slotsRes.json();
+
+                const initials = (doctor.user && doctor.user.name)
+                    ? doctor.user.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
+                    : 'DR';
+
+                let slotsHtml;
+                if (!slots || slots.length === 0) {
+                    slotsHtml = '<p class="no-slots">No slots available right now</p>';
+                } else {
+                    slotsHtml = '<div class="slots">' +
+                        slots.slice(0, 6).map(slot =>
+                            `<button class="slot-btn" onclick="bookSlot(${doctor.id}, ${slot.id}, this)">
+                                📅 ${slot.date} ${slot.time}
+                            </button>`
+                        ).join('') +
+                        '</div>';
+                }
+
+                html += `
+                    <div class="doctor-card">
+                        <div class="doctor-info">
+                            <div class="avatar">${initials}</div>
+                            <div>
+                                <div class="doctor-name">Dr. ${doctor.user ? doctor.user.name : 'Unknown'}</div>
+                                <div class="doctor-spec">
+                                    <span class="badge-spec">${doctor.specialization}</span>
+                                </div>
+                                ${slotsHtml}
+                            </div>
+                        </div>
+                    </div>`;
+            }
+            listEl.innerHTML = html;
+        } catch (e) {
+            loadingEl.style.display = 'none';
+            listEl.innerHTML = '<p style="color:red">Error loading doctors. Is the server running?</p>';
+        }
+    }
+
+    async function bookSlot(doctorId, slotId, btnEl) {
+        const errorEl = document.getElementById('bookError');
+        errorEl.style.display = 'none';
+
+        if (!triageId) {
+            errorEl.innerText = 'Please analyze your symptoms first before booking.';
+            errorEl.style.display = 'block';
+            return;
+        }
+
+        btnEl.disabled = true;
+        btnEl.innerText = 'Booking...';
+
+        try {
+            const response = await fetch(`/api/appointments/book?triageRequestId=${triageId}&doctorId=${doctorId}&slotId=${slotId}`, {
+                method: 'POST'
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                alert('✅ Appointment booked successfully! The doctor will confirm shortly.');
+                window.location.href = '/symptoms';
+            } else {
+                // This is the fix: previously a failed booking (e.g. slot
+                // already taken, or missing triage/doctor data) failed
+                // silently. Now the real reason from the server is shown.
+                errorEl.innerText = data.error || 'Could not book this slot. It may already be taken — please pick another.';
+                errorEl.style.display = 'block';
+                btnEl.disabled = false;
+                btnEl.innerText = '📅 Try again';
+                loadDoctors();
+            }
+        } catch (e) {
+            errorEl.innerText = 'Error booking appointment. Please check the server is running.';
+            errorEl.style.display = 'block';
+            btnEl.disabled = false;
+        }
+    }
+
+    function logout() {
+        localStorage.clear();
+        window.location.href = '/login';
+    }
+
+    loadDoctors();
+</script>
+</body>
+</html>

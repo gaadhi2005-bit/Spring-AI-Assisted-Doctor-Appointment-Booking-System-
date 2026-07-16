@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Doctor Dashboard - DocBook</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f4f8; }
+        .navbar { background: #2563eb; padding: 16px 40px; display: flex; justify-content: space-between; align-items: center; }
+        .navbar h1 { color: white; font-size: 22px; }
+        .navbar span { color: #bfdbfe; font-size: 14px; }
+        .navbar a { color: white; text-decoration: none; font-size: 14px; margin-left: 16px; }
+        .container { max-width: 900px; margin: 40px auto; padding: 0 20px; }
+        .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 32px; }
+        .stat-card { background: white; border-radius: 12px; padding: 24px; text-align: center; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
+        .stat-number { font-size: 36px; font-weight: 700; color: #2563eb; }
+        .stat-label { color: #64748b; font-size: 14px; margin-top: 4px; }
+        h2 { color: #1e293b; margin-bottom: 20px; }
+        .section { margin-bottom: 40px; }
+
+        .schedule-card { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); margin-bottom: 20px; }
+        .schedule-form { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+        .form-field { flex: 1; min-width: 140px; }
+        .form-field label { display: block; font-size: 13px; font-weight: 500; color: #374151; margin-bottom: 6px; }
+        .form-field input { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
+        .btn-add { padding: 10px 20px; background: #2563eb; color: white; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; height: 41px; }
+        .btn-add:hover { background: #1d4ed8; }
+        .slot-chip-list { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+        .slot-chip { padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 500; }
+        .slot-chip.open { background: #dcfce7; color: #166534; }
+        .slot-chip.taken { background: #fee2e2; color: #991b1b; }
+        .error-box { background: #fee2e2; color: #991b1b; padding: 10px; border-radius: 8px; margin-top: 12px; font-size: 13px; display: none; }
+        .no-slots-msg { color: #64748b; font-size: 14px; margin-top: 12px; }
+
+        .appointment-card { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); margin-bottom: 16px; }
+        .appt-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .patient-name { font-size: 17px; font-weight: 600; color: #1e293b; }
+        .badge { padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 600; }
+        .badge-pending { background: #fef9c3; color: #854d0e; }
+        .badge-accepted { background: #dcfce7; color: #166534; }
+        .badge-rejected { background: #fee2e2; color: #991b1b; }
+        .badge-rescheduled { background: #dbeafe; color: #1d4ed8; }
+        .triage-summary { background: #f8fafc; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+        .triage-summary p { font-size: 14px; color: #374151; line-height: 1.6; }
+        .triage-summary strong { color: #1e293b; }
+        .slot-info { font-size: 14px; color: #64748b; margin-bottom: 16px; }
+        .actions { display: flex; gap: 10px; }
+        .btn-accept { padding: 10px 20px; background: #16a34a; color: white; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+        .btn-accept:hover { background: #15803d; }
+        .btn-reject { padding: 10px 20px; background: #dc2626; color: white; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+        .btn-reject:hover { background: #b91c1c; }
+        .empty { text-align: center; padding: 60px; color: #64748b; }
+        .loading { text-align: center; color: #64748b; padding: 40px; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <h1>🏥 DocBook — Doctor Dashboard</h1>
+    <div>
+        <span id="doctorName"></span>
+        <a href="#" onclick="logout()">Logout</a>
+    </div>
+</nav>
+
+<div class="container">
+    <div class="stats">
+        <div class="stat-card">
+            <div class="stat-number" id="totalCount">0</div>
+            <div class="stat-label">Total Appointments</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number" id="pendingCount">0</div>
+            <div class="stat-label">Pending</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number" id="acceptedCount">0</div>
+            <div class="stat-label">Accepted</div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>🕒 My Schedule — <span id="specLabel"></span></h2>
+        <div class="schedule-card">
+            <div class="schedule-form">
+                <div class="form-field">
+                    <label>Date</label>
+                    <input type="date" id="slotDate" />
+                </div>
+                <div class="form-field">
+                    <label>Time</label>
+                    <input type="time" id="slotTime" />
+                </div>
+                <button class="btn-add" onclick="addSlot()">+ Add Free Slot</button>
+            </div>
+            <div class="error-box" id="slotError"></div>
+
+            <div id="slotChips" class="slot-chip-list"></div>
+            <p class="no-slots-msg" id="noSlotsMsg" style="display:none;">You haven't added any free slots yet — add one above so patients can book you.</p>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>📋 Appointment Requests</h2>
+        <div class="loading" id="loading">Loading appointments...</div>
+        <div id="appointmentList"></div>
+    </div>
+</div>
+
+<script>
+    const userId = localStorage.getItem('userId');
+    const userName = localStorage.getItem('userName');
+    if (!userId) window.location.href = '/login';
+    document.getElementById('doctorName').innerText = 'Dr. ' + (userName || '');
+
+    let doctorId = null;
+
+    async function init() {
+        // Every doctor action below needs the Doctor entity id (not the user id),
+        // so resolve that first via the self-service profile endpoint.
+        try {
+            const res = await fetch(`/api/doctors/by-user/${userId}`);
+            if (!res.ok) {
+                window.location.href = '/doctor-setup';
+                return;
+            }
+            const doctor = await res.json();
+            doctorId = doctor.id;
+            document.getElementById('specLabel').innerText = doctor.specialization;
+
+            loadSlots();
+            loadAppointments();
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    async function loadSlots() {
+        const chipsEl = document.getElementById('slotChips');
+        const noSlotsEl = document.getElementById('noSlotsMsg');
+        try {
+            const res = await fetch(`/api/doctors/${doctorId}/all-slots`);
+            const slots = await res.json();
+
+            if (!slots || slots.length === 0) {
+                chipsEl.innerHTML = '';
+                noSlotsEl.style.display = 'block';
+                return;
+            }
+            noSlotsEl.style.display = 'none';
+            chipsEl.innerHTML = slots.map(slot =>
+                `<span class="slot-chip ${slot.booked ? 'taken' : 'open'}">
+                    📅 ${slot.date} ${slot.time} ${slot.booked ? '(booked)' : '(open)'}
+                </span>`
+            ).join('');
+        } catch (e) {
+            chipsEl.innerHTML = '<p style="color:red">Error loading your schedule.</p>';
+        }
+    }
+
+    async function addSlot() {
+        const date = document.getElementById('slotDate').value;
+        const time = document.getElementById('slotTime').value;
+        const errorEl = document.getElementById('slotError');
+        errorEl.style.display = 'none';
+
+        if (!date || !time) {
+            errorEl.innerText = 'Please pick both a date and a time.';
+            errorEl.style.display = 'block';
+            return;
+        }
+
+        try {
+            const res = await fetch(`/api/doctors/${doctorId}/slots?date=${date}&time=${time}`, {
+                method: 'POST'
+            });
+            const data = await res.json();
+
+            if (res.ok) {
+                document.getElementById('slotDate').value = '';
+                document.getElementById('slotTime').value = '';
+                loadSlots();
+            } else {
+                errorEl.innerText = data.error || 'Could not add slot.';
+                errorEl.style.display = 'block';
+            }
+        } catch (e) {
+            errorEl.innerText = 'Could not reach the server.';
+            errorEl.style.display = 'block';
+        }
+    }
+
+    async function loadAppointments() {
+        const listEl = document.getElementById('appointmentList');
+        const loadingEl = document.getElementById('loading');
+
+        try {
+            const response = await fetch(`/api/appointments/doctor/${userId}`);
+            const appointments = await response.json();
+
+            loadingEl.style.display = 'none';
+
+            document.getElementById('totalCount').innerText = appointments.length;
+            document.getElementById('pendingCount').innerText = appointments.filter(a => a.status === 'PENDING').length;
+            document.getElementById('acceptedCount').innerText = appointments.filter(a => a.status === 'ACCEPTED').length;
+
+            if (appointments.length === 0) {
+                listEl.innerHTML = `<div class="empty"><h3>No appointments yet</h3><p>Appointments will appear here when patients book your open slots.</p></div>`;
+                return;
+            }
+
+            listEl.innerHTML = appointments.map(appt => `
+                <div class="appointment-card" id="appt-${appt.id}">
+                    <div class="appt-header">
+                        <div class="patient-name">
+                            👤 ${appt.triageRequest.patient.name}
+                        </div>
+                        <span class="badge badge-${appt.status.toLowerCase()}">${appt.status}</span>
+                    </div>
+
+                    <div class="triage-summary">
+                        <p><strong>🤖 AI Triage Summary:</strong><br>
+                        ${appt.triageRequest.aiSummary}</p>
+                        <p style="margin-top:8px">
+                            <strong>Specialist:</strong> ${appt.triageRequest.suggestedSpecialist} &nbsp;|&nbsp;
+                            <strong>Urgency:</strong> ${appt.triageRequest.urgency}
+                        </p>
+                    </div>
+
+                    <div class="slot-info">
+                        📅 Requested slot: ${appt.slot.date} at ${appt.slot.time}
+                    </div>
+
+                    ${appt.status === 'PENDING' ? `
+                    <div class="actions">
+                        <button class="btn-accept" onclick="updateStatus(${appt.id}, 'ACCEPTED')">✅ Accept</button>
+                        <button class="btn-reject" onclick="updateStatus(${appt.id}, 'REJECTED')">❌ Reject</button>
+                    </div>` : ''}
+                </div>
+            `).join('');
+
+        } catch (e) {
+            loadingEl.style.display = 'none';
+            listEl.innerHTML = '<p style="color:red">Error loading appointments.</p>';
+        }
+    }
+
+    async function updateStatus(appointmentId, status) {
+        try {
+            const response = await fetch(`/api/appointments/${appointmentId}/status?status=${status}`, {
+                method: 'PUT'
+            });
+            if (response.ok) {
+                loadAppointments();
+            } else {
+                alert('Error updating status.');
+            }
+        } catch (e) {
+            alert('Error updating status.');
+        }
+    }
+
+    function logout() {
+        localStorage.clear();
+        window.location.href = '/login';
+    }
+
+    init();
+</script>
+</body>
+</html>

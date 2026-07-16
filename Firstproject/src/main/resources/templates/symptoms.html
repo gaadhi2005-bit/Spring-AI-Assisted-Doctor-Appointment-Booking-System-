@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Symptoms - DocBook</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f4f8; }
+        .navbar { background: #2563eb; padding: 16px 40px; display: flex; justify-content: space-between; align-items: center; }
+        .navbar h1 { color: white; font-size: 22px; }
+        .navbar a { color: white; text-decoration: none; font-size: 14px; }
+        .container { max-width: 700px; margin: 40px auto; padding: 0 20px; }
+        .card { background: white; border-radius: 16px; padding: 36px; box-shadow: 0 2px 16px rgba(0,0,0,0.08); margin-bottom: 24px; }
+        .card h2 { color: #1e293b; margin-bottom: 8px; }
+        .card p { color: #64748b; margin-bottom: 24px; }
+        textarea { width: 100%; padding: 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; resize: none; outline: none; font-family: inherit; }
+        textarea:focus { border-color: #2563eb; }
+        .btn { padding: 14px 28px; background: #2563eb; color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 12px; }
+        .btn:hover { background: #1d4ed8; }
+        .btn:disabled { background: #93c5fd; cursor: not-allowed; }
+        .triage-card { background: white; border-radius: 16px; padding: 36px; box-shadow: 0 2px 16px rgba(0,0,0,0.08); display: none; }
+        .triage-card h3 { color: #1e293b; margin-bottom: 20px; font-size: 20px; }
+        .triage-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #f1f5f9; }
+        .triage-row:last-child { border-bottom: none; }
+        .triage-label { color: #64748b; font-size: 14px; }
+        .badge { padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 600; }
+        .badge-blue { background: #dbeafe; color: #1d4ed8; }
+        .badge-green { background: #dcfce7; color: #166534; }
+        .badge-red { background: #fee2e2; color: #991b1b; }
+        .badge-yellow { background: #fef9c3; color: #854d0e; }
+        .emergency-box { background: #fee2e2; border-left: 4px solid #ef4444; padding: 16px; border-radius: 8px; margin-bottom: 20px; color: #991b1b; font-weight: 500; display: none; }
+        .summary-box { background: #f8fafc; border-radius: 8px; padding: 16px; margin-top: 8px; color: #374151; line-height: 1.6; font-size: 14px; }
+        .loading { text-align: center; color: #64748b; padding: 20px; display: none; }
+        .spinner { border: 3px solid #f3f3f3; border-top: 3px solid #2563eb; border-radius: 50%; width: 32px; height: 32px; animation: spin 1s linear infinite; margin: 0 auto 12px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .btn-book { padding: 14px 28px; background: #16a34a; color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 20px; }
+        .btn-book:hover { background: #15803d; }
+        .error-box { background: #fee2e2; color: #991b1b; padding: 12px; border-radius: 8px; margin-top: 12px; text-align: center; display: none; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <h1>🏥 DocBook</h1>
+    <a href="#" onclick="logout()">Logout</a>
+</nav>
+
+<div class="container">
+    <div class="card">
+        <h2>🤖 AI Symptom Triage</h2>
+        <p>Describe your symptoms in plain language — our AI will suggest the right specialist for you.</p>
+
+        <textarea id="symptoms" rows="5" placeholder="Example: I have been having fever and cold for 2 days with body pain and headache..."></textarea>
+        <button class="btn" onclick="analyzeSymptoms()" id="analyzeBtn">Analyze Symptoms</button>
+        <div class="error-box" id="analyzeError"></div>
+    </div>
+
+    <div class="loading" id="loading">
+        <div class="spinner"></div>
+        <p>AI is analyzing your symptoms...</p>
+    </div>
+
+    <div class="triage-card" id="triageCard">
+        <h3>📋 AI Triage Result</h3>
+
+        <div class="emergency-box" id="emergencyBox">
+            🚨 EMERGENCY DETECTED! Please call 108 immediately or go to the nearest ER. Do not wait for an appointment!
+        </div>
+
+        <div class="triage-row">
+            <span class="triage-label">Suggested Specialist</span>
+            <span class="badge badge-blue" id="specialist"></span>
+        </div>
+        <div class="triage-row">
+            <span class="triage-label">Urgency Level</span>
+            <span class="badge" id="urgency"></span>
+        </div>
+        <div class="triage-row">
+            <span class="triage-label">AI Summary for Doctor</span>
+        </div>
+        <div class="summary-box" id="aiSummary"></div>
+
+        <button class="btn-book" onclick="proceedToBook()" id="bookBtn">
+            Book Appointment with Suggested Doctor →
+        </button>
+        <div class="error-box" id="bookError"></div>
+    </div>
+</div>
+
+<script>
+    const userId = localStorage.getItem('userId');
+    if (!userId) window.location.href = '/login';
+
+    let currentTriageData = null;
+
+    async function analyzeSymptoms() {
+        const symptoms = document.getElementById('symptoms').value.trim();
+        const errorEl = document.getElementById('analyzeError');
+        errorEl.style.display = 'none';
+
+        if (!symptoms) { alert('Please describe your symptoms first!'); return; }
+
+        document.getElementById('analyzeBtn').disabled = true;
+        document.getElementById('analyzeBtn').innerText = 'Analyzing...';
+        document.getElementById('loading').style.display = 'block';
+        document.getElementById('triageCard').style.display = 'none';
+
+        try {
+            const response = await fetch(`/api/triage/analyze?symptoms=${encodeURIComponent(symptoms)}`, {
+                method: 'POST'
+            });
+
+            const data = await response.json();
+            currentTriageData = data;
+            displayTriageResult(data);
+
+        } catch (e) {
+            errorEl.innerText = 'Error analyzing symptoms. Please check the server is running.';
+            errorEl.style.display = 'block';
+        } finally {
+            document.getElementById('analyzeBtn').disabled = false;
+            document.getElementById('analyzeBtn').innerText = 'Analyze Symptoms';
+            document.getElementById('loading').style.display = 'none';
+        }
+    }
+
+    function displayTriageResult(data) {
+        document.getElementById('specialist').innerText = data.suggestedSpecialist;
+        document.getElementById('aiSummary').innerText = data.aiSummary;
+
+        const urgencyEl = document.getElementById('urgency');
+        urgencyEl.innerText = data.urgency;
+        urgencyEl.className = 'badge';
+        if (data.urgency === 'Emergency') urgencyEl.classList.add('badge-red');
+        else if (data.urgency === 'Urgent') urgencyEl.classList.add('badge-yellow');
+        else urgencyEl.classList.add('badge-green');
+
+        if (data.isEmergency === 'true') {
+            document.getElementById('emergencyBox').style.display = 'block';
+            document.getElementById('bookBtn').style.display = 'none';
+        } else {
+            document.getElementById('emergencyBox').style.display = 'none';
+            document.getElementById('bookBtn').style.display = 'block';
+        }
+
+        document.getElementById('triageCard').style.display = 'block';
+    }
+
+    async function proceedToBook() {
+        const symptoms = document.getElementById('symptoms').value.trim();
+        const errorEl = document.getElementById('bookError');
+        errorEl.style.display = 'none';
+
+        try {
+            const response = await fetch(`/api/triage/submit?patientId=${userId}&symptoms=${encodeURIComponent(symptoms)}`, {
+                method: 'POST'
+            });
+            const triage = await response.json();
+
+            if (!response.ok) {
+                errorEl.innerText = triage.error || 'Could not save triage. Please try again.';
+                errorEl.style.display = 'block';
+                return;
+            }
+
+            localStorage.setItem('triageId', triage.id);
+            localStorage.setItem('specialist', currentTriageData.suggestedSpecialist);
+            window.location.href = '/doctors';
+        } catch (e) {
+            errorEl.innerText = 'Error saving triage. Please try again.';
+            errorEl.style.display = 'block';
+        }
+    }
+
+    function logout() {
+        localStorage.clear();
+        window.location.href = '/login';
+    }
+</script>
+</body>
+</html>
